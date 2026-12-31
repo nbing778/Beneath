@@ -63,6 +63,16 @@ CREATE TABLE IF NOT EXISTS course_progress (
   course text NOT NULL,
   lessons int NOT NULL,
   PRIMARY KEY (user_id, course)
+);
+CREATE TABLE IF NOT EXISTS evidence_reviews (
+  user_id uuid NOT NULL REFERENCES users ON DELETE CASCADE,
+  action_id text NOT NULL,
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  note text,
+  sent_at timestamptz NOT NULL DEFAULT now(),
+  decided_at timestamptz,
+  decided_by uuid REFERENCES users ON DELETE SET NULL,
+  PRIMARY KEY (user_id, action_id)
 );`;
 
 export const configured = () => !!(process.env.DATABASE_URL && process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);

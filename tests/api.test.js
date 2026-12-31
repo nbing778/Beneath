@@ -9,6 +9,7 @@ const { default: me } = await import('../api/me.js');
 const { default: google } = await import('../api/auth/google.js');
 const { default: callback } = await import('../api/auth/callback.js');
 const { default: logout } = await import('../api/auth/logout.js');
+const { default: staff } = await import('../api/staff.js');
 const { tx, closePool } = await import('../api/_lib/db.js');
 after(() => closePool());
 
@@ -102,6 +103,42 @@ test('sign-in, saving, scoring, isolation, sign-out and deletion', opt, async ()
   assert.equal((await me.fetch(req('/api/me', 'DELETE', { cookie: a }))).status, 200);
   const left = await tx(c => c.query('SELECT (SELECT count(*) FROM users)::int u, (SELECT count(*) FROM score_runs)::int s, (SELECT count(*) FROM survey_responses)::int q, (SELECT count(*) FROM sessions)::int k, (SELECT count(*) FROM partner_choices)::int c, (SELECT count(*) FROM deal_log)::int d, (SELECT count(*) FROM course_progress)::int l'));
   assert.deepEqual(left.rows[0], { u: 1, s: 0, q: 0, k: 1, c: 0, d: 0, l: 0 });
+});
+
+test('with reviewers set, only they can turn evidence into points', opt, async () => {
+  const [boss, biz] = [session(await signIn('501')), session(await signIn('502'))];
+  const ask = async (cookie, body, origin) => { const r = await staff.fetch(req('/api/staff', body ? 'POST' : 'GET', { cookie, body, origin })); return { status: r.status, ...(await r.json()) }; };
+  const code = (await ask(boss)).code;
+  assert.deepEqual(await ask(boss), { status: 200, staff: false, reviewOn: false, code });
+  process.env.STAFF_ACCOUNTS = ` ${code.toUpperCase()}, other `;
+  try {
+    await post(biz, { type: 'survey', answers: [1, 2, 0, 2, 2, 2, 1, 2, 2, 0, [0, 1], 1, 0] });
+    const sent = (await post(biz, { type: 'action', action: 'data' })).user;
+    assert.deepEqual([sent.score.live, sent.done, sent.reviews, sent.staff], [65, [], { data: { status: 'pending', note: null } }, false]);
+    assert.equal((await post(biz, { type: 'action', action: 'course' })).status, 400); // lessons are not finished
+    for (let i = 0; i < 4; i++) await post(biz, { type: 'lesson', course: 'k1' });
+    assert.deepEqual((await post(biz, { type: 'action', action: 'course' })).user.done, ['course']);
+
+    const list = await ask(boss), it = { user: list.items[0].user, action: 'data', from: 'pending', approve: true };
+    assert.equal(list.items.length, 1);
+    assert.deepEqual([(await ask(biz)).staff, (await ask(biz)).items], [false, undefined]);
+    assert.equal((await ask(biz, it)).status, 403);
+    assert.equal((await ask('', it)).status, 401);
+    assert.equal((await ask('')).status, 401);
+    assert.equal((await ask(boss, it, 'https://evil.test')).status, 403);
+    assert.equal((await ask(boss, { ...it, approve: false })).status, 400); // a rejection needs a reason
+    assert.equal((await ask(boss, { ...it, user: 'x' })).status, 400);
+    const both = await Promise.all([ask(boss, it), ask(boss, it)]);
+    assert.deepEqual(both.map(r => r.status).sort(), [200, 409]);
+    assert.deepEqual([(await get(biz)).done.sort(), (await get(biz)).score.live], [['course', 'data'], 69]);
+
+    await ask(boss, { ...it, from: 'approved', approve: false, note: 'Sent by mistake' }); // undo
+    const undone = await get(biz);
+    assert.deepEqual([undone.done, undone.reviews.data], [['course'], { status: 'rejected', note: 'Sent by mistake' }]);
+    assert.equal((await post(biz, { type: 'action', action: 'data' })).user.reviews.data.status, 'pending');
+    assert.equal((await me.fetch(req('/api/me', 'DELETE', { cookie: biz }))).status, 200);
+    assert.deepEqual((await ask(boss)).items, []);
+  } finally { delete process.env.STAFF_ACCOUNTS; }
 });
 
 test('a sign-in that Google did not issue for us is refused', opt, async () => {
