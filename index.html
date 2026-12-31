@@ -769,7 +769,8 @@ const bandCol = s => s >= 85 ? '#2F8F5B' : s >= 70 ? '#86C69A' : s >= 50 ? '#4E8
 // ---------------- matching (3 axes) ----------------
 function axes(co, inv, min) {
   const amb = co.need >= inv.t[0] && co.need <= inv.t[1] && (inv.kind === 'either' || co.kind === 'either' || inv.kind === co.kind);
-  const ready = co.score >= min && co.verified;
+  const need = Math.max(70, min); // Group 1 floor: 70 or more, after a field visit
+  const ready = co.score >= need && co.verified && co.visited;
   const shared = inv.sectors.filter(s => co.sectors.includes(s));
   const fit = shared.length > 0 && inv.regions.includes(co.region);
   const n = amb + ready + fit, g = n === 3 ? 1 : n === 2 ? 2 : fit ? 3 : 0;
@@ -777,7 +778,7 @@ function axes(co, inv, min) {
   const pct = Math.min(98, Math.round((amb ? 35 - Math.min(7, Math.abs(co.need - mid) / span * 10) : 12) + (ready ? 40 - Math.max(0, Math.min(8, (min + 12 - co.score) / 2)) : 40 * Math.min(1, co.score / min) * (co.verified ? .75 : .55)) + (fit ? 21 + 4 * shared.length / co.sectors.length : 8)));
   const r = {
     amb: amb ? `${vnd(co.need)} fits a ${vnd(inv.t[0])}–${vnd(inv.t[1])} ticket` : co.need < inv.t[0] ? `${vnd(co.need)} is below the ${vnd(inv.t[0])} minimum ticket` : `${vnd(co.need)} is above the ${vnd(inv.t[1])} maximum ticket`,
-    ready: ready ? `Trust Score ${co.score} meets the minimum of ${min}; revenue verified` : !co.verified ? `Trust Score ${co.score}; revenue not yet verified` : `Trust Score ${co.score}; minimum is ${min}`,
+    ready: ready ? `Trust Score ${co.score} meets the minimum of ${need}; revenue verified, site visited` : !co.verified ? `Trust Score ${co.score}; revenue not yet verified` : !co.visited ? `Trust Score ${co.score}; needs a field visit and ${need} or more` : `Trust Score ${co.score}; minimum is ${need}`,
     fit: fit ? `Both in ${D.sectors[shared[0]].toLowerCase()}, ${D.regions[co.region]}` : `No shared sector and region`
   };
   return { amb, ready, fit, g, pct, r };
