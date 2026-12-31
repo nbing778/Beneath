@@ -46,6 +46,15 @@ export const actions = [
     fx: { c20: { earned: 1 } } }
 ];
 
+// Sample investors and companies: true when the sample side is already interested, so a like becomes a mutual match.
+export const partners = {
+  khoa: true, ha: true, tam: false, bao: false, yen: false, duc: false, lan: false, phuong: false,
+  'son-moc': true, 'muong-lo': true, 'lai-chau': false, 'dien-bien': false, 'moc-chau': false, 'sa-pa': false, 'thu-bon': false, agrisense: false
+};
+
+// Lessons in each course and how many the sample account starts with.
+export const courses = { k1: [6, 2], k2: [4, 4], k3: [3, 3], k4: [5, 1], k5: [3, 3], k6: [4, 2], k7: [4, 0], k8: [3, 0] };
+
 export const questions = [
   { g: 'Size', q: 'How many employees are on social insurance?', o: ['Under 10', '10–49', '50–99', '100 or more'], a: 1 },
   { g: 'Size', q: 'What was revenue over the last 12 months?', o: ['None yet', 'Under VND 1 bn', 'VND 1–10 bn', 'Over VND 10 bn'], a: 2 },
