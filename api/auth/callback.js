@@ -1,5 +1,6 @@
-import { configured, tx } from '../_lib/db.js';
-import { DAYS, OAUTH, SESSION, cookie, origin, readCookie, redirect, sha, token } from '../_lib/http.js';
+import { configured } from '../_lib/db.js';
+import { OAUTH, cookie, origin, readCookie, redirect } from '../_lib/http.js';
+import { openSession } from '../_lib/session.js';
 
 const clear = cookie(OAUTH, '', '/api/auth', 0);
 
@@ -18,13 +19,7 @@ export default {
       // The id_token comes straight from Google over TLS, so its claims are checked here without a second signature check.
       const id = JSON.parse(Buffer.from((await r.json()).id_token.split('.')[1], 'base64url').toString());
       if (!['https://accounts.google.com', 'accounts.google.com'].includes(id.iss) || id.aud !== process.env.GOOGLE_CLIENT_ID || id.nonce !== nonce || id.exp * 1000 < Date.now() || !id.sub) throw new Error('Google id_token did not match this sign-in');
-      const session = token();
-      await tx(async c => {
-        const { rows } = await c.query('INSERT INTO users (google_key) VALUES ($1) ON CONFLICT (google_key) DO UPDATE SET google_key = excluded.google_key RETURNING id', [sha('google:' + id.sub)]);
-        await c.query('DELETE FROM sessions WHERE expires_at < now()');
-        await c.query('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + make_interval(days => $3))', [sha(session), rows[0].id, DAYS]);
-      });
-      return redirect('/', [clear, cookie(SESSION, session, '/', DAYS * 86400)]);
+      return redirect('/', [clear, await openSession('google:' + id.sub)]);
     } catch (e) { console.error(e); return redirect('/?signin=failed', [clear]); }
   }
 };

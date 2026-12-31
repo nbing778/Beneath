@@ -750,7 +750,7 @@ const save = () => window.claude?.hot?.snapshot?.(() => S);
 
 // ---------------- account (test version) ----------------
 // acct is the signed-in account as the server returned it, or null in the demo. The demo never calls the server.
-let acct = null, signin = 'checking'; // signin: checking | on | off
+let acct = null, signin = 'checking', linkedin = false; // signin: checking | on | off
 const PILOT = '<p class="pilot"><b>Test version, sample data only.</b> Do not enter real personal or business details. ID checks, visits, payments and escrow are simulated.</p>';
 const sampleMe = { name: D.me.name, founder: D.me.founder, tagline: D.me.tagline, need: D.me.need, story: D.me.story, team: D.me.team };
 const TICKETS = [[300, 1000], [1000, 3000], [3000, 50000]];
@@ -959,7 +959,7 @@ function renderStep() {
         <button class="role" data-role="biz" aria-pressed="${S.role !== 'inv'}"><b>I run a business or I'm building one</b><span>SMEs and early-stage founders. Free until funded.</span></button>
         <button class="role" data-role="inv" aria-pressed="${S.role === 'inv'}"><b>I invest</b><span>Angel investors. VND 3,499,000 a month, 1-month trial.</span></button>
       </div>
-      ${acct ? `<button class="btn" data-begin style="width:100%">Continue</button><p class="small mute" style="margin-top:10px">Signed in with Google. <button class="link" data-out>Sign out</button></p>` : `${signin === 'on' ? `<button class="btn" data-google style="width:100%">Continue with Google</button><p class="small mute" style="margin:8px 0 18px">Saves your answers, profile, score, matches, messages and course progress. We ask Google only for a code that recognises you, not your name or email.</p><h3>Or walk through the demo</h3>` : signin === 'checking' ? '<p class="small mute" role="status">Checking for a saved account…</p>' : ''}
+      ${acct ? `<button class="btn" data-begin style="width:100%">Continue</button><p class="small mute" style="margin-top:10px">${linkedin ? 'Signed in.' : 'Signed in with Google.'} <button class="link" data-out>Sign out</button></p>` : `${signin === 'on' ? `<button class="btn" data-google style="width:100%">Continue with Google</button>${linkedin ? '<button class="btn ghost" data-linkedin style="width:100%;margin-top:10px">Continue with LinkedIn</button>' : ''}<p class="small mute" style="margin:8px 0 18px">Saves your answers, profile, score, matches, messages and course progress. We ask ${linkedin ? 'Google or LinkedIn' : 'Google'} only for a code that recognises you, not your name or email.${linkedin ? ' Each one opens its own account, so use the same one next time.' : ''}</p><h3>Or walk through the demo</h3>` : signin === 'checking' ? '<p class="small mute" role="status">Checking for a saved account…</p>' : ''}
       <form id="f-phone"><label class="field"><span>Phone number</span><input id="phone" inputmode="tel" autocomplete="tel" value="${esc(S.phone)}" required></label>
       <button class="btn ${signin === 'on' ? 'ghost' : ''}" style="width:100%">Send me a code</button></form>`}
       <p class="small mute" style="margin-top:18px">Presenting? <button class="link" data-skip="biz">Open the business demo</button> or <button class="link" data-skip="inv">the investor demo</button>.</p>${PILOT}`;
@@ -1048,6 +1048,7 @@ document.addEventListener('click', e => {
   if (d.role) { S.role = d.role; $$('.role').forEach(b => b.setAttribute('aria-pressed', b === t)); }
   if (d.begin !== undefined) go('nfc');
   if (d.google !== undefined) location.href = '/api/auth/google';
+  if (d.linkedin !== undefined) location.href = '/api/auth/linkedin';
   if (d.skip) { useAccount(null); S = fresh(); S.role = d.skip; S.step = 'calc'; renderStep(); }
   if (t.id === 'fill') { '246810'.split('').forEach((n, i) => { $('#otp' + i).value = n; }); }
   if (t.id === 'donfc') {
@@ -1674,8 +1675,8 @@ function start(d) {
 (async () => {
   let r = {};
   try { r = await api('GET'); } catch { /* no server (opened as a file, or still offline): the demo keeps working */ }
-  signin = r.configured ? 'on' : 'off';
-  const why = { failed: 'Google sign-in did not finish. Please try again.', cancelled: 'Google sign-in was cancelled.', unavailable: 'Google sign-in is not set up yet.' }[new URLSearchParams(location.search).get('signin')];
+  signin = r.configured ? 'on' : 'off'; linkedin = !!r.linkedin;
+  const why = { failed: 'Google sign-in did not finish. Please try again.', cancelled: 'Google sign-in was cancelled.', unavailable: 'Google sign-in is not set up yet.', li_failed: 'LinkedIn sign-in did not finish. Please try again.', li_cancelled: 'LinkedIn sign-in was cancelled.', li_unavailable: 'LinkedIn sign-in is not set up yet.' }[new URLSearchParams(location.search).get('signin')];
   if (why) { toast(why, 6000); history.replaceState(null, '', location.pathname); }
   if (S.step !== 'start') return;
   if (r.user) openAccount(r.user); else renderStep();

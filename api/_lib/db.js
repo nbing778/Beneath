@@ -76,6 +76,8 @@ CREATE TABLE IF NOT EXISTS evidence_reviews (
 );`;
 
 export const configured = () => !!(process.env.DATABASE_URL && process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+// LinkedIn is an extra way in: off until both of its keys exist.
+export const linkedinOn = () => !!(configured() && process.env.LINKEDIN_CLIENT_ID && process.env.LINKEDIN_CLIENT_SECRET);
 
 async function connect() {
   if (!pool) {

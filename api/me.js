@@ -1,4 +1,4 @@
-import { configured, tx } from './_lib/db.js';
+import { configured, linkedinOn, tx } from './_lib/db.js';
 import { Bad, SESSION, cookie, guard, json, sameOrigin } from './_lib/http.js';
 import { apply, snapshot, userId } from './_lib/account.js';
 
@@ -9,7 +9,7 @@ export default {
       if (req.method === 'GET') return json({ configured: false, user: null });
       throw new Bad('The test version is not set up yet', 503);
     }
-    if (req.method === 'GET') return json({ configured: true, user: await tx(async c => { const id = await userId(c, req); return id && snapshot(c, id); }) });
+    if (req.method === 'GET') return json({ configured: true, linkedin: linkedinOn(), user: await tx(async c => { const id = await userId(c, req); return id && snapshot(c, id); }) });
     if (req.method !== 'POST' && req.method !== 'DELETE') throw new Bad('Method not allowed', 405);
     sameOrigin(req);
     let body;

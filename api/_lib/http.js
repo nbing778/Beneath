@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 
-export const SESSION = 'b_session', OAUTH = 'b_oauth', DAYS = 14;
+export const SESSION = 'b_session', OAUTH = 'b_oauth', OAUTH_LI = 'b_oauth_li', DAYS = 14;
 export const sha = s => createHash('sha256').update(s).digest('hex');
 export const token = () => randomBytes(32).toString('base64url');
 export const cookie = (name, value, path, maxAge) => `${name}=${value}; Path=${path}; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
