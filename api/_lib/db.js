@@ -42,7 +42,28 @@ CREATE TABLE IF NOT EXISTS score_runs (
   criteria jsonb NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX IF NOT EXISTS score_user ON score_runs (user_id, id DESC);`;
+CREATE INDEX IF NOT EXISTS score_user ON score_runs (user_id, id DESC);
+CREATE TABLE IF NOT EXISTS partner_choices (
+  user_id uuid NOT NULL REFERENCES users ON DELETE CASCADE,
+  partner text NOT NULL,
+  liked boolean NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, partner)
+);
+CREATE TABLE IF NOT EXISTS deal_log (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES users ON DELETE CASCADE,
+  partner text NOT NULL,
+  body text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS deal_user ON deal_log (user_id, id);
+CREATE TABLE IF NOT EXISTS course_progress (
+  user_id uuid NOT NULL REFERENCES users ON DELETE CASCADE,
+  course text NOT NULL,
+  lessons int NOT NULL,
+  PRIMARY KEY (user_id, course)
+);`;
 
 export const configured = () => !!(process.env.DATABASE_URL && process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 

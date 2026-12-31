@@ -74,12 +74,34 @@ test('sign-in, saving, scoring, isolation, sign-out and deletion', opt, async ()
   assert.equal((await post('', { type: 'role', role: 'inv' })).status, 401);
   assert.equal((await me.fetch(req('/api/me', 'POST', { cookie: a, body: { type: 'role', role: 'inv' }, origin: 'https://evil.test' }))).status, 403);
 
+  // likes, messages, deal stages and lessons
+  await post(a, { type: 'choice', partner: 'tam', liked: true });
+  await post(a, { type: 'choice', partner: 'tam', liked: false }); // a later pass does not undo a like
+  assert.equal((await post(a, { type: 'message', partner: 'khoa', body: 'Hi' })).status, 400); // no match yet
+  assert.equal((await post(a, { type: 'message', partner: 'tam', body: 'Hi' })).status, 400); // liked, but not mutual
+  await post(a, { type: 'choice', partner: 'khoa', liked: true });
+  assert.equal((await post(a, { type: 'message', partner: 'khoa', body: ' <b>"Hi"</b> ' })).status, 200);
+  const twice = await Promise.all([1, 2].map(() => post(a, { type: 'stage', partner: 'khoa', from: 2 }))); // double click
+  assert.deepEqual(twice.map(r => r.status).sort(), [200, 400]);
+  for (let i = 0; i < 9; i++) await post(a, { type: 'lesson', course: 'k4' });
+  await post(a, { type: 'lesson', course: 'k2' }); // already finished
+  const kept = await get(a);
+  assert.deepEqual(kept.choices, [{ partner: 'tam', liked: true }, { partner: 'khoa', liked: true }]);
+  assert.deepEqual(kept.deals, [{ partner: 'khoa', body: '<b>"Hi"</b>' }, { partner: 'khoa', body: null }]);
+  assert.deepEqual(kept.lessons, { k4: 5 });
+  const clean = await get(b);
+  assert.deepEqual([clean.choices, clean.deals, clean.lessons], [[], [], {}]);
+  for (const bad of [
+    { type: 'choice', partner: 'toString', liked: true }, { type: 'choice', partner: 'ha', liked: 1 }, { type: 'message', partner: 'ha', body: 'x'.repeat(501) },
+    { type: 'message', partner: 'ha', body: ' ' }, { type: 'stage', partner: 'ha', from: 6 }, { type: 'lesson', course: 'k99' }, { type: 'message', partner: ['ha'], body: 'x' }
+  ]) assert.equal((await post(a, bad)).status, 400, JSON.stringify(bad));
+
   assert.equal((await logout.fetch(req('/api/auth/logout', 'POST', { cookie: again }))).status, 200);
   assert.equal(await get(again), null);
 
   assert.equal((await me.fetch(req('/api/me', 'DELETE', { cookie: a }))).status, 200);
-  const left = await tx(c => c.query('SELECT (SELECT count(*) FROM users)::int u, (SELECT count(*) FROM score_runs)::int s, (SELECT count(*) FROM survey_responses)::int q, (SELECT count(*) FROM sessions)::int k'));
-  assert.deepEqual(left.rows[0], { u: 1, s: 0, q: 0, k: 1 });
+  const left = await tx(c => c.query('SELECT (SELECT count(*) FROM users)::int u, (SELECT count(*) FROM score_runs)::int s, (SELECT count(*) FROM survey_responses)::int q, (SELECT count(*) FROM sessions)::int k, (SELECT count(*) FROM partner_choices)::int c, (SELECT count(*) FROM deal_log)::int d, (SELECT count(*) FROM course_progress)::int l'));
+  assert.deepEqual(left.rows[0], { u: 1, s: 0, q: 0, k: 1, c: 0, d: 0, l: 0 });
 });
 
 test('a sign-in that Google did not issue for us is refused', opt, async () => {
