@@ -8,6 +8,8 @@ Object.assign(process.env, { GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'sec
 const { default: me } = await import('../api/me.js');
 const { default: google } = await import('../api/auth/google.js');
 const { default: callback } = await import('../api/auth/callback.js');
+const { default: linkedin } = await import('../api/auth/linkedin.js');
+const { default: linkedinBack } = await import('../api/auth/linkedin-callback.js');
 const { default: logout } = await import('../api/auth/logout.js');
 const { default: staff } = await import('../api/staff.js');
 const { tx, closePool } = await import('../api/_lib/db.js');
@@ -20,11 +22,13 @@ const session = res => cookies(res).find(c => c.startsWith('b_session='));
 const post = async (cookie, body) => { const r = await me.fetch(req('/api/me', 'POST', { cookie, body })); return { status: r.status, ...(await r.json()) }; };
 const get = async cookie => (await (await me.fetch(req('/api/me', 'GET', { cookie }))).json()).user;
 
-// Google's token endpoint is the only thing replaced here.
+// The Google and LinkedIn token endpoints are the only things replaced here.
 const codes = new Map();
 globalThis.fetch = async (u, o) => {
-  assert.equal(u, 'https://oauth2.googleapis.com/token');
-  assert.equal(o.body.get('redirect_uri'), O + '/api/auth/callback');
+  const li = u === 'https://www.linkedin.com/oauth/v2/accessToken';
+  if (!li) assert.equal(u, 'https://oauth2.googleapis.com/token');
+  assert.equal(o.body.get('client_secret'), li ? 'lisec' : 'sec');
+  assert.equal(o.body.get('redirect_uri'), O + (li ? '/api/auth/linkedin-callback' : '/api/auth/callback'));
   return Response.json({ id_token: `x.${Buffer.from(JSON.stringify(codes.get(o.body.get('code')))).toString('base64url')}.x` });
 };
 function begin() {
@@ -149,4 +153,36 @@ test('a sign-in that Google did not issue for us is refused', opt, async () => {
   }
   const r = await callback.fetch(req('/api/auth/callback?code=c&state=forged', 'GET', { cookie: 'b_oauth=a.b.c' }));
   assert.equal(r.headers.get('location'), '/?signin=cancelled');
+});
+
+test('LinkedIn stays off without its keys, then signs in to its own account', opt, async () => {
+  const at = r => r.headers.get('location');
+  const me0 = async () => (await (await me.fetch(req('/api/me'))).json()).linkedin;
+  assert.equal(await me0(), false);
+  assert.equal(at(linkedin.fetch(req('/api/auth/linkedin'))), '/?signin=li_unavailable');
+  assert.equal(at(await linkedinBack.fetch(req('/api/auth/linkedin-callback?code=x&state=x', 'GET', { cookie: 'b_oauth_li=x' }))), '/?signin=li_unavailable');
+
+  Object.assign(process.env, { LINKEDIN_CLIENT_ID: 'lid', LINKEDIN_CLIENT_SECRET: 'lisec' });
+  try {
+    assert.equal(await me0(), true);
+    const back = async (tamper = {}, query) => {
+      const go = linkedin.fetch(req('/api/auth/linkedin')), q = new URL(at(go)).searchParams, state = q.get('state');
+      assert.equal(q.get('scope'), 'openid');
+      codes.set(state, { iss: 'https://www.linkedin.com', aud: 'lid', sub: '111', exp: Date.now() / 1000 + 60, ...tamper });
+      return linkedinBack.fetch(req('/api/auth/linkedin-callback?' + (query ? query(state) : `code=${state}&state=${state}`), 'GET', { cookie: cookies(go)[0] }));
+    };
+    const first = session(await back()), again = session(await back()), google = session(await signIn('111'));
+    await post(first, { type: 'profile', name: 'LinkedIn Co.', founder: 'Test', tagline: 'Sample', need: 900 });
+    assert.equal((await get(again)).profile.name, 'LinkedIn Co.'); // same person, same account
+    assert.notEqual((await get(google)).profile?.name, 'LinkedIn Co.'); // same id at Google is someone else
+
+    for (const bad of [{ iss: 'https://evil.test' }, { aud: 'other' }, { exp: 1 }, { exp: undefined }, { sub: '' }]) {
+      const r = await back(bad);
+      assert.equal(at(r), '/?signin=li_failed');
+      assert.equal(session(r), undefined);
+    }
+    assert.equal(at(await back({}, () => 'code=x&state=forged')), '/?signin=li_failed');
+    assert.equal(at(await back({}, s => `error=user_cancelled_login&state=${s}`)), '/?signin=li_cancelled');
+    assert.equal(at(await back({}, s => `error=unauthorized_scope_error&state=${s}`)), '/?signin=li_failed');
+  } finally { delete process.env.LINKEDIN_CLIENT_ID; delete process.env.LINKEDIN_CLIENT_SECRET; }
 });
